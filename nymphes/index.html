@@ -39,6 +39,14 @@ body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.45 "IBM Plex
 h1{font:800 clamp(34px,6vw,56px)/1 "Bricolage Grotesque",system-ui,sans-serif;letter-spacing:-.02em;margin:0 0 8px}
 h2{font:600 18px/1.2 "Bricolage Grotesque",system-ui,sans-serif;margin:0 0 12px}
 .lede{max-width:62ch;color:var(--muted);margin:0 0 22px;font-size:16px}
+.intro{display:grid;grid-template-rows:1fr}
+.intro-inner{min-height:0;overflow:hidden}
+.intro.rolled{grid-template-rows:0fr}
+.intro.rolled .intro-inner{visibility:hidden}
+@media (prefers-reduced-motion:no-preference){
+  .intro{transition:grid-template-rows .4s ease}
+  .intro.rolled .intro-inner{transition:visibility 0s .4s}
+}
 section{margin-top:22px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px}
 button,select{font:inherit;color:var(--ink)}
@@ -132,6 +140,7 @@ details summary{cursor:pointer;font:600 18px/1.2 "Bricolage Grotesque",system-ui
 <body>
 <div class="wrap">
   <h1>Nymphes editor</h1>
+  <div class="intro" id="intro"><div class="intro-inner">
   <p class="lede">Every parameter in the Dreadbox CC list on one screen, sent over Web MIDI. To make it work as you probably want it to, update the MIDI CC settings on the Nymphes:</p>
 <ol class="lede">
   <li>Press Menu and pick 7 with the rotary.</li>
@@ -140,6 +149,7 @@ details summary{cursor:pointer;font:600 18px/1.2 "Bricolage Grotesque",system-ui
 <li>Push the LFO Rate slider (slider 13) up for CC In. Push the LFO Wave slider (slider 14) up for CC Out. This is the setting that makes the on-screen sliders follow the hardware.</li>
 <li>Press Menu to exit.</li></ol>
   <p class="lede">The Nymphes will always accept notes, but doesn't accept or send CC until it's turned on.</p>
+  </div></div>
   <div class="card">
     <div class="bar">
       <button class="btn" id="connect">Connect MIDI</button>
@@ -147,6 +157,7 @@ details summary{cursor:pointer;font:600 18px/1.2 "Bricolage Grotesque",system-ui
       <label>MIDI output (to Nymphes)<select id="selOut" disabled><option value="">None</option></select></label>
       <label>Channel<select id="selCh"></select></label>
       <label class="check"><input type="checkbox" id="chAll" checked> Listen on all channels</label>
+      <button class="btn ghost sm" id="introToggle" type="button" hidden aria-controls="intro" aria-expanded="false">Show setup steps</button>
     </div>
     <p id="status" role="status" aria-live="polite">Not connected. Use Chrome or Edge, plug in the Nymphes, then press Connect MIDI.</p>
   </div>
@@ -474,12 +485,20 @@ function fillSelect(sel,ports,keepId){
   if(!pick){const n=ports.find(p=>/nymphes/i.test(p.name||''));if(n)pick=n.id;else if(ports.length===1)pick=ports[0].id;}
   sel.value=pick;
 }
+const introEl=$('#intro'),introBtn=$('#introToggle');let introAuto=false;
+function setIntro(rolled){
+  introEl.classList.toggle('rolled',rolled);
+  introBtn.textContent=rolled?'Show setup steps':'Hide setup steps';
+  introBtn.setAttribute('aria-expanded',String(!rolled));
+}
+introBtn.addEventListener('click',()=>setIntro(!introEl.classList.contains('rolled')));
 function bindPorts(){
   for(const i of M.access.inputs.values()) i.onmidimessage=null;
   M.inp=M.access.inputs.get(selIn.value)||null;
   M.out=M.access.outputs.get(selOut.value)||null;
   if(M.inp) M.inp.onmidimessage=onMsg;
   if(M.inp||M.out){
+    if(!introAuto){introAuto=true;introBtn.hidden=false;setIntro(true);}
     warnedOffline=false;
     status('Connected. In: '+(M.inp?M.inp.name:'none')+'. Out: '+(M.out?M.out.name:'none')+(M.sysex?'.':'. Sysex is off, so the librarian cannot send or receive presets.'),'ok');
   }else status('MIDI is ready but no Nymphes port is selected. Pick the input and output above.','bad');
