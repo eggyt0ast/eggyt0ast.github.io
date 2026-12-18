@@ -82,7 +82,7 @@ button{cursor:pointer}
 
 /* sliders */
 .sl{position:relative;touch-action:none;cursor:pointer;width:100%;--lane:var(--blue)}
-.sl.v{height:100px}
+.sl.v{height:130px}
 .sl.h{height:30px}
 .sl .rail{position:absolute;background:var(--rail);border-radius:3px}
 .sl.v .rail{left:50%;top:7px;bottom:7px;width:6px;transform:translateX(-50%)}
@@ -169,6 +169,11 @@ details summary{cursor:pointer;font:600 18px/1.2 "Bricolage Grotesque",system-ui
   </section>
 
   <section class="cols">
+    <div class="card"><h2>LFO 2</h2><div class="lfo-sliders" id="lfo2"></div></div>
+    <div class="card"><h2>Reverb</h2><div class="rev-sliders" id="rev"></div></div>
+  </section>
+
+  <section class="cols">
     <div class="card">
       <h2>Voice</h2>
       <div class="field"><span>Play mode</span><div id="mode"></div></div>
@@ -183,11 +188,6 @@ details summary{cursor:pointer;font:600 18px/1.2 "Bricolage Grotesque",system-ui
       <div class="field"><span>LFO 2 rate</span><div id="l2t"></div></div>
       <div class="field"><span>LFO 2 key sync</span><div id="l2k"></div></div>
     </div>
-  </section>
-
-  <section class="cols">
-    <div class="card"><h2>LFO 2</h2><div class="lfo-sliders" id="lfo2"></div></div>
-    <div class="card"><h2>Reverb</h2><div class="rev-sliders" id="rev"></div></div>
   </section>
 
   <section class="card" aria-labelledby="h-mod">
