@@ -39,16 +39,6 @@ body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.45 "IBM Plex
 h1{font:800 clamp(34px,6vw,56px)/1 "Bricolage Grotesque",system-ui,sans-serif;letter-spacing:-.02em;margin:0 0 8px}
 h2{font:600 18px/1.2 "Bricolage Grotesque",system-ui,sans-serif;margin:0 0 12px}
 .lede{max-width:62ch;color:var(--muted);margin:0 0 22px;font-size:16px}
-.intro .lede{max-width:none}
-.intro ol.lede{padding-left:2.5em}
-.intro ol.lede li{margin:0 0 6px;padding-left:4px}
-@media (min-width:721px){
-  .intro{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr;gap:0 48px;align-items:start;margin-bottom:22px}
-  .intro .lede{margin:0 0 12px}
-  .intro > p.lede:first-child{grid-column:1;grid-row:1}
-  .intro > p.lede:last-child{grid-column:1;grid-row:2}
-  .intro > ol.lede{grid-column:2;grid-row:1 / span 2;margin:0}
-}
 section{margin-top:22px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px}
 button,select{font:inherit;color:var(--ink)}
@@ -140,17 +130,16 @@ details summary{cursor:pointer;font:600 18px/1.2 "Bricolage Grotesque",system-ui
 </style>
 </head>
 <body>
-<div class="intro">
+<div class="wrap">
+  <h1>Nymphes editor</h1>
   <p class="lede">Every parameter in the Dreadbox CC list on one screen, sent over Web MIDI. To make it work as you probably want it to, update the MIDI CC settings on the Nymphes:</p>
-  <ol class="lede">
-    <li>Press Menu and pick 7 with the rotary.</li>
-    <li>Hold Shift and press Menu. The Menu LED starts flashing slowly.</li>
-    <li>Pick option 5 (CC) with the rotary.</li>
-    <li>Push the LFO Rate slider (slider 13) up for CC In. Push the LFO Wave slider (slider 14) up for CC Out. This is the setting that makes the on-screen sliders follow the hardware.</li>
-    <li>Press Menu to exit.</li>
-  </ol>
+<ol class="lede">
+  <li>Press Menu and pick 7 with the rotary.</li>
+<li>Hold Shift and press Menu. The Menu LED starts flashing slowly.</li>
+<li>Pick option 5 (CC) with the rotary.</li>
+<li>Push the LFO Rate slider (slider 13) up for CC In. Push the LFO Wave slider (slider 14) up for CC Out. This is the setting that makes the on-screen sliders follow the hardware.</li>
+<li>Press Menu to exit.</li></ol>
   <p class="lede">The Nymphes will always accept notes, but doesn't accept or send CC until it's turned on.</p>
-</div>
   <div class="card">
     <div class="bar">
       <button class="btn" id="connect">Connect MIDI</button>
