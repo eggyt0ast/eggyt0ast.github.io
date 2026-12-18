@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nymphes editor</title>
+<meta name="claude:search" content="A browser-based editor and librarian for the Dreadbox Nymphes analog synthesizer, using Web MIDI. Move on-screen sliders to send MIDI CC to the synth, see its front-panel changes come back, edit the modulation matrix, play notes, and capture or send sysex presets. Looks like a synth front panel with a pink shift lane over a blue main lane.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Sans+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F3F1F7; --surface:#FFFFFF; --ink:#121C45; --muted:#58628F;
+  --blue:#2E4FD6; --pink:#E0467F; --blue-tint:#E6EBFB; --pink-tint:#FCE5EE;
+  --line:#D9DCEE; --rail:#C9CEE8; --ok:#1C7A4B; --warn:#A5471B;
+  color-scheme:light;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0B1230; --surface:#131C45; --ink:#E9EDFF; --muted:#98A3D6;
+    --blue:#7F9BFF; --pink:#FF8FBA; --blue-tint:#1A2658; --pink-tint:#3A1D45;
+    --line:#27346B; --rail:#2D3A74; --ok:#6FD6A0; --warn:#FFAA7A;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0B1230; --surface:#131C45; --ink:#E9EDFF; --muted:#98A3D6;
+  --blue:#7F9BFF; --pink:#FF8FBA; --blue-tint:#1A2658; --pink-tint:#3A1D45;
+  --line:#27346B; --rail:#2D3A74; --ok:#6FD6A0; --warn:#FFAA7A;
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.45 "IBM Plex Sans Condensed",system-ui,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 20px 64px}
+h1{font:800 clamp(34px,6vw,56px)/1 "Bricolage Grotesque",system-ui,sans-serif;letter-spacing:-.02em;margin:0 0 8px}
+h2{font:600 18px/1.2 "Bricolage Grotesque",system-ui,sans-serif;margin:0 0 12px}
+.lede{max-width:62ch;color:var(--muted);margin:0 0 22px;font-size:16px}
+section{margin-top:22px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px}
+button,select{font:inherit;color:var(--ink)}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+
+/* connection bar */
+.bar{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:end}
+.bar label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.bar select{min-width:170px;padding:7px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+.btn{padding:9px 16px;border-radius:6px;border:1px solid var(--blue);background:var(--blue);color:#fff;font-weight:600}
+:root[data-theme="dark"] .btn{color:#0B1230}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .btn{color:#0B1230}}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.sm{padding:5px 10px;font-size:13px}
+.btn.armed{background:var(--pink);border-color:var(--pink);color:#fff}
+.check{flex-direction:row!important;align-items:center;gap:6px!important}
+#status{margin:12px 0 0;min-height:1.4em;font-size:14px}
+#status.ok{color:var(--ok)} #status.bad{color:var(--warn)}
+
+/* front panel */
+.panel{overflow-x:auto;padding:0;border-radius:10px}
+.grid{display:grid;grid-template-columns:26px repeat(14,minmax(42px,1fr));column-gap:2px;row-gap:2px;min-width:660px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.gh{background:var(--surface);padding:8px 6px;font:600 14px/1 "Bricolage Grotesque",system-ui,sans-serif;border-bottom:3px solid var(--ink)}
+.gutter{writing-mode:vertical-rl;transform:rotate(180deg);text-align:center;font-size:12px;font-weight:600;padding:6px 0;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.gutter.shift{background:var(--pink-tint)} .gutter.main{background:var(--blue-tint)}
+.cell{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 2px}
+.cell.shift{background:var(--pink-tint);--lane:var(--pink)}
+.cell.main{background:var(--blue-tint);--lane:var(--blue)}
+.cell .nm{font-size:12px;font-weight:500;text-align:center;line-height:1.1;min-height:2.2em;display:flex;align-items:center}
+.cell.main .nm{align-items:flex-start}
+.val{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* sliders */
+.sl{position:relative;touch-action:none;cursor:pointer;width:100%;--lane:var(--blue)}
+.sl.v{height:150px}
+.sl.h{height:30px}
+.sl .rail{position:absolute;background:var(--rail);border-radius:3px}
+.sl.v .rail{left:50%;top:7px;bottom:7px;width:6px;transform:translateX(-50%)}
+.sl.h .rail{top:50%;left:8px;right:8px;height:6px;transform:translateY(-50%)}
+.sl .fill{position:absolute;background:var(--lane);border-radius:3px}
+.sl.v .fill{left:0;right:0;bottom:0}
+.sl.h .fill{top:0;bottom:0;left:0}
+.sl .thumb{position:absolute;background:var(--surface);border:2px solid var(--lane);border-radius:3px}
+.sl.v .thumb{left:50%;width:26px;height:12px;margin-left:-13px;transform:translateY(50%)}
+.sl.h .thumb{top:50%;width:12px;height:22px;margin-top:-11px;transform:translateX(-50%)}
+.sl[aria-disabled="true"]{opacity:.35;cursor:not-allowed}
+.sl.pink{--lane:var(--pink)}
+
+/* secondary panels */
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.hrow{display:grid;grid-template-columns:96px 1fr 34px;align-items:center;gap:8px;padding:2px 0}
+.hrow .nm{font-size:14px}
+.hrow .val{text-align:right}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;flex-wrap:wrap}
+.seg button{border:0;background:transparent;padding:6px 11px;border-right:1px solid var(--line);font-size:14px}
+.seg button:last-child{border-right:0}
+.seg button[aria-checked="true"]{background:var(--blue);color:#fff}
+:root[data-theme="dark"] .seg button[aria-checked="true"]{color:#0B1230}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .seg button[aria-checked="true"]{color:#0B1230}}
+.field{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px}
+.field>span{min-width:84px;font-size:14px;color:var(--muted)}
+.lfo-sliders{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:6px}
+.lfo-sliders .cell{background:var(--blue-tint);border-radius:6px;--lane:var(--blue)}
+.rev-sliders{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.rev-sliders .cell{background:var(--pink-tint);border-radius:6px;--lane:var(--pink)}
+
+/* mod matrix */
+.mm{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:0 28px}
+.mmg{grid-column:1/-1;margin:14px 0 2px;font-weight:600;font-size:14px;border-bottom:1px solid var(--line);padding-bottom:3px}
+.note{color:var(--muted);font-size:13px;margin:8px 0 0;max-width:80ch}
+
+/* keys */
+.keys{position:relative;height:120px;display:flex;user-select:none;touch-action:none;margin-top:10px}
+.key{flex:1;border:1px solid var(--ink);border-radius:0 0 4px 4px;background:var(--surface);margin:0 -.5px}
+.key.on{background:var(--pink)}
+.bkey{position:absolute;top:0;height:70px;width:4.2%;background:var(--ink);border-radius:0 0 3px 3px;transform:translateX(-50%)}
+.bkey.on{background:var(--pink)}
+
+/* library + log */
+.lib{list-style:none;margin:10px 0 0;padding:0}
+.lib li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.lib .t{font-weight:600;min-width:120px}
+.lib .m{color:var(--muted);font-size:13px;flex:1;min-width:140px}
+.log{height:160px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;font-size:13px;font-variant-numeric:tabular-nums}
+.log div.in{color:var(--blue)} .log div.out{color:var(--pink)}
+details summary{cursor:pointer;font:600 18px/1.2 "Bricolage Grotesque",system-ui,sans-serif}
+@media (prefers-reduced-motion:no-preference){.key,.bkey{transition:background .06s}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Nymphes editor</h1>
+  <p class="lede">Every parameter in the Dreadbox CC list on one screen, sent over Web MIDI. Turn on CC In and CC Out in the Nymphes global settings and the sliders follow the hardware, too.</p>
+
+  <div class="card">
+    <div class="bar">
+      <button class="btn" id="connect">Connect MIDI</button>
+      <label>MIDI input (from Nymphes)<select id="selIn" disabled><option value="">None</option></select></label>
+      <label>MIDI output (to Nymphes)<select id="selOut" disabled><option value="">None</option></select></label>
+      <label>Channel<select id="selCh"></select></label>
+      <label class="check"><input type="checkbox" id="chAll" checked> Listen on all channels</label>
+    </div>
+    <p id="status" role="status" aria-live="polite">Not connected. Use Chrome or Edge, plug in the Nymphes, then press Connect MIDI.</p>
+  </div>
+
+  <section aria-labelledby="h-panel">
+    <h2 id="h-panel">Front panel</h2>
+    <div class="panel"><div class="grid" id="grid"></div></div>
+    <p class="note">The pink lane is what the hardware reaches with Shift held. The blue lane is the unshifted sliders. Arrow keys nudge a focused slider by 1, Shift+arrow by 10.</p>
+  </section>
+
+  <section class="cols">
+    <div class="card">
+      <h2>Voice</h2>
+      <div class="field"><span>Play mode</span><div id="mode"></div></div>
+      <div class="field"><span>Legato</span><div id="legato"></div></div>
+      <div class="hrow"><span class="nm">Amp level</span><div id="amp"></div><span class="val" id="ampv">0</span></div>
+      <div class="hrow"><span class="nm">Mod wheel</span><div id="mw"></div><span class="val" id="mwv">0</span></div>
+    </div>
+    <div class="card">
+      <h2>LFO 1 and LFO 2 behaviour</h2>
+      <div class="field"><span>LFO 1 rate</span><div id="l1t"></div></div>
+      <div class="field"><span>LFO 1 key sync</span><div id="l1k"></div></div>
+      <div class="field"><span>LFO 2 rate</span><div id="l2t"></div></div>
+      <div class="field"><span>LFO 2 key sync</span><div id="l2k"></div></div>
+    </div>
+  </section>
+
+  <section class="cols">
+    <div class="card"><h2>LFO 2</h2><div class="lfo-sliders" id="lfo2"></div></div>
+    <div class="card"><h2>Reverb</h2><div class="rev-sliders" id="rev"></div></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-mod">
+    <h2 id="h-mod">Modulation matrix</h2>
+    <div class="field"><span>Source</span><div id="src"></div></div>
+    <div class="mm" id="mm"></div>
+    <p class="note">Choosing a source sends CC 30. Depths shown for a source are what this page has seen or set since it opened; the Nymphes only reports the depths of the source currently selected. LFO 2 cannot modulate LFO 1 parameters, so those are disabled for that source.</p>
+  </section>
+
+  <section class="card" aria-labelledby="h-keys">
+    <h2 id="h-keys">Play</h2>
+    <div class="field">
+      <span>Velocity</span><div style="width:200px" id="vel"></div><span class="val" id="velv">100</span>
+      <span style="min-width:0">Octave</span><div class="seg" id="oct"></div>
+      <button class="btn ghost sm" id="panic">All sound off</button>
+    </div>
+    <div class="keys" id="keys" aria-label="Piano keys"></div>
+    <p class="note">Computer keys: A S D F G H J K L for white keys, W E T Y U O P for black keys, Z and X to shift octave.</p>
+  </section>
+
+  <section class="card" aria-labelledby="h-lib">
+    <h2 id="h-lib">Preset librarian (sysex)</h2>
+    <p class="note" style="margin-top:0">On the Nymphes, press Menu, pick 7, then Shift+Menu, pick the sysex dump option 7 and press Save, to send the current preset or all presets. Loading a preset also sends its sysex by default, so presets you load appear below.</p>
+    <div class="bar" style="margin-top:12px">
+      <label class="btn ghost sm" style="flex-direction:row;color:var(--ink)">Import .syx or .json<input type="file" id="imp" accept=".syx,.json,.bin" multiple hidden></label>
+      <button class="btn ghost sm" id="saveLib">Save library as .json</button>
+      <button class="btn ghost sm" id="clearLib">Clear list</button>
+    </div>
+    <p class="note" id="sxNote"></p>
+    <ul class="lib" id="lib"></ul>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>MIDI monitor</summary>
+      <div class="log" id="log" style="margin-top:10px"></div>
+      <p style="margin:8px 0 0"><button class="btn ghost sm" id="clearLog">Clear monitor</button></p>
+    </details>
+  </section>
+</div>
+
+<script>
+(function(){
+"use strict";
+const $=(s,r=document)=>r.querySelector(s);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;};
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+
+/* ---------- state ---------- */
+const M={access:null,inp:null,out:null,sysex:false,ch:0,all:true};
+const controls=new Map();      // cc -> {set(v,send)}
+const modState=[new Map(),new Map(),new Map(),new Map()];
+const modControls=new Map();   // cc -> slider api
+let curSrc=0, dl=null, warnedOffline=false;
+
+/* ---------- log + status ---------- */
+const logBox=$('#log');
+function log(dir,text){
+  const d=el('div',dir,new Date().toLocaleTimeString([], {hour12:false})+'  '+text);
+  logBox.appendChild(d);
+  while(logBox.childNodes.length>120) logBox.removeChild(logBox.firstChild);
+  logBox.scrollTop=logBox.scrollHeight;
+}
+function status(msg,kind){const s=$('#status');s.textContent=msg;s.className=kind||'';}
+
+/* ---------- sending ---------- */
+const pend=new Map();let raf=0;
+function sendCC(cc,v){pend.set(cc,v);if(!raf)raf=requestAnimationFrame(flush);}
+function flush(){
+  raf=0;
+  for(const [cc,v] of pend){
+    if(M.out){ M.out.send([0xB0|M.ch,cc,v]); log('out','CC '+cc+' = '+v); }
+    else if(!warnedOffline){ warnedOffline=true; status('No output selected, so changes stay on screen only. Connect MIDI and pick the Nymphes output.','bad'); }
+  }
+  pend.clear();
+}
+
+/* ---------- widgets ---------- */
+function makeSlider(def){
+  const orient=def.orient||'v';
+  const root=el('div','sl '+orient+(def.pink?' pink':''));
+  root.tabIndex=0; root.setAttribute('role','slider');
+  root.setAttribute('aria-label',def.title||def.label);
+  root.setAttribute('aria-valuemin','0'); root.setAttribute('aria-valuemax','127'); root.setAttribute('aria-valuenow','0');
+  const rail=el('div','rail'),fill=el('div','fill'),thumb=el('div','thumb');
+  rail.append(fill,thumb); root.appendChild(rail);
+  let v=def.initial||0; const vOut=def.valueEl;
+  function paint(){
+    const p=v/127*100;
+    if(orient==='v'){fill.style.height=p+'%';thumb.style.bottom=p+'%';}
+    else{fill.style.width=p+'%';thumb.style.left=p+'%';}
+    root.setAttribute('aria-valuenow',String(v));
+    if(vOut) vOut.textContent=String(v);
+  }
+  function set(n,send){
+    n=clamp(Math.round(n),0,127);
+    if(n===v) return;
+    v=n; paint();
+    if(send && def.onChange) def.onChange(v);
+  }
+  function fromPointer(e){
+    const r=rail.getBoundingClientRect();
+    const t=orient==='v'?1-(e.clientY-r.top)/r.height:(e.clientX-r.left)/r.width;
+    set(t*127,true);
+  }
+  let down=false;
+  root.addEventListener('pointerdown',e=>{
+    if(root.getAttribute('aria-disabled')==='true')return;
+    down=true;root.setPointerCapture(e.pointerId);root.focus();fromPointer(e);e.preventDefault();
+  });
+  root.addEventListener('pointermove',e=>{if(down)fromPointer(e);});
+  const up=()=>{down=false;};
+  root.addEventListener('pointerup',up);root.addEventListener('pointercancel',up);
+  root.addEventListener('keydown',e=>{
+    if(root.getAttribute('aria-disabled')==='true')return;
+    const big=e.shiftKey?10:1;let d=0;
+    if(e.key==='ArrowUp'||e.key==='ArrowRight')d=big;
+    else if(e.key==='ArrowDown'||e.key==='ArrowLeft')d=-big;
+    else if(e.key==='PageUp')d=10;else if(e.key==='PageDown')d=-10;
+    else if(e.key==='Home'){set(0,true);e.preventDefault();return;}
+    else if(e.key==='End'){set(127,true);e.preventDefault();return;}
+    if(d){set(v+d,true);e.preventDefault();}
+  });
+  paint();
+  return {root,set,get:()=>v,disable(on){root.setAttribute('aria-disabled',on?'true':'false');}};
+}
+
+function ccSlider(cc,label,title,opts){
+  const valueEl=el('div','val','0');
+  const s=makeSlider(Object.assign({label,title:title||label,valueEl,onChange:v=>sendCC(cc,v)},opts||{}));
+  controls.set(cc,{set:(v,send)=>s.set(v,send)});
+  return {slider:s,valueEl};
+}
+
+function cell(kind,cc,label,title){
+  const c=el('div','cell '+kind);
+  const nm=el('div','nm',label); nm.title=(title||label)+' (CC '+cc+')';
+  const {slider,valueEl}=ccSlider(cc,label,(title||label)+' (CC '+cc+')',{pink:kind==='shift'});
+  if(kind==='shift') c.append(nm,valueEl,slider.root); else c.append(slider.root,valueEl,nm);
+  return c;
+}
+
+function choice(cc,labels,mount,fallbackTitle){
+  const wrap=el('div','seg');wrap.setAttribute('role','radiogroup');wrap.setAttribute('aria-label',fallbackTitle||'');
+  const btns=labels.map((l,i)=>{
+    const b=el('button',null,l);b.type='button';b.setAttribute('role','radio');b.setAttribute('aria-checked','false');
+    b.addEventListener('click',()=>set(i,true));wrap.appendChild(b);return b;
+  });
+  function set(i,send){
+    btns.forEach((b,j)=>b.setAttribute('aria-checked',String(i===j)));
+    if(send) sendCC(cc,i);
+  }
+  controls.set(cc,{set:(v,send)=>{if(v<labels.length)set(v,send);}});
+  mount.appendChild(wrap);
+}
+
+/* ---------- front panel ---------- */
+const PANEL=[
+ {g:'Oscillator',cols:[
+  [{cc:12,l:'PW',t:'Pulse width'},{cc:70,l:'Wave',t:'Oscillator wave'}],
+  [{cc:5,l:'Glide'},{cc:9,l:'Level',t:'Oscillator level'}],
+  [{cc:15,l:'Detune'},{cc:10,l:'Sub',t:'Sub oscillator level'}],
+  [{cc:16,l:'Chord',t:'Chord selector'},{cc:11,l:'Noise',t:'Noise level'}],
+  [{cc:14,l:'EG',t:'Envelope to pitch'},{cc:13,l:'LFO',t:'LFO 1 to pitch'}]]},
+ {g:'Filter',cols:[
+  [{cc:81,l:'HPF',t:'High-pass cutoff'},{cc:74,l:'Cutoff',t:'Low-pass cutoff'}],
+  [{cc:4,l:'Track',t:'Key tracking'},{cc:71,l:'Res',t:'Resonance'}],
+  [{cc:8,l:'LFO',t:'LFO 1 to cutoff'},{cc:3,l:'EG',t:'Filter envelope to cutoff'}]]},
+ {g:'Envelopes',cols:[
+  [{cc:73,l:'Amp atk',t:'Amp envelope attack'},{cc:79,l:'Flt atk',t:'Filter envelope attack'}],
+  [{cc:84,l:'Amp dec',t:'Amp envelope decay'},{cc:80,l:'Flt dec',t:'Filter envelope decay'}],
+  [{cc:85,l:'Amp sus',t:'Amp envelope sustain'},{cc:82,l:'Flt sus',t:'Filter envelope sustain'}],
+  [{cc:72,l:'Amp rel',t:'Amp envelope release'},{cc:83,l:'Flt rel',t:'Filter envelope release'}]]},
+ {g:'LFO 1',cols:[
+  [{cc:20,l:'Delay',t:'LFO 1 delay'},{cc:18,l:'Rate',t:'LFO 1 rate'}],
+  [{cc:21,l:'Fade',t:'LFO 1 fade'},{cc:19,l:'Wave',t:'LFO 1 wave'}]]}
+];
+(function buildPanel(){
+  const grid=$('#grid');
+  grid.appendChild(Object.assign(el('div','gh'),{style:'grid-column:1;grid-row:1;border-bottom-color:transparent'}));
+  const gs=el('div','gutter shift','Shift layer');gs.style.cssText='grid-column:1;grid-row:2';
+  const gm=el('div','gutter main','Main layer');gm.style.cssText='grid-column:1;grid-row:3';
+  grid.append(gs,gm);
+  let col=2;
+  for(const grp of PANEL){
+    const gh=el('div','gh',grp.g);gh.style.cssText='grid-column:'+col+' / span '+grp.cols.length+';grid-row:1';
+    grid.appendChild(gh);
+    for(const [sh,mn] of grp.cols){
+      const a=cell('shift',sh.cc,sh.l,sh.t);a.style.cssText='grid-column:'+col+';grid-row:2';
+      const b=cell('main',mn.cc,mn.l,mn.t);b.style.cssText='grid-column:'+col+';grid-row:3';
+      grid.append(a,b);col++;
+    }
+  }
+})();
+
+/* ---------- voice / lfo / reverb ---------- */
+choice(17,['Poly','Uni A','Uni B','Tri','Duo','Mono'],$('#mode'),'Play mode');
+choice(68,['Off','On'],$('#legato'),'Legato');
+choice(22,['BPM','Low','High','Track'],$('#l1t'),'LFO 1 rate mode');
+choice(23,['Off','On'],$('#l1k'),'LFO 1 key sync');
+choice(28,['BPM','Low','High','Track'],$('#l2t'),'LFO 2 rate mode');
+choice(29,['Off','On'],$('#l2k'),'LFO 2 key sync');
+function hSlider(mount,cc,label,valueId){
+  const valueEl=$(valueId);
+  const s=makeSlider({orient:'h',label,title:label+' (CC '+cc+')',valueEl,onChange:v=>sendCC(cc,v)});
+  controls.set(cc,{set:(v,send)=>s.set(v,send)});
+  mount.appendChild(s.root);
+}
+hSlider($('#amp'),7,'Amp level','#ampv');
+hSlider($('#mw'),1,'Mod wheel','#mwv');
+for(const [cc,l] of [[24,'Rate'],[25,'Wave'],[26,'Delay'],[27,'Fade']]){
+  const c=cell('main',cc,l,'LFO 2 '+l.toLowerCase());$('#lfo2').appendChild(c);
+}
+for(const [cc,l,t] of [[75,'Size','Reverb size'],[76,'Decay','Reverb decay'],[77,'Filter','Reverb filter'],[78,'Mix','Reverb mix']]){
+  const c=cell('shift',cc,l,t);
+  c.style.background='var(--pink-tint)';$('#rev').appendChild(c);
+}
+
+/* ---------- modulation matrix ---------- */
+const SRC=['LFO 2','Mod wheel','Velocity','Aftertouch'];
+const MOD=[
+ ['Oscillator',[[31,'Wave'],[32,'Level'],[33,'Sub level'],[34,'Noise level'],[35,'LFO to pitch'],[36,'Pulse width'],[37,'Glide'],[39,'Detune'],[40,'Chord'],[41,'EG to pitch']]],
+ ['Filter',[[42,'Cutoff'],[43,'Resonance'],[44,'EG to cutoff'],[45,'HPF cutoff'],[46,'Key tracking'],[47,'LFO to cutoff']]],
+ ['Filter envelope',[[48,'Attack'],[49,'Decay'],[50,'Sustain'],[51,'Release']]],
+ ['Amp envelope',[[52,'Attack'],[53,'Decay'],[54,'Sustain'],[55,'Release']]],
+ ['LFO 1',[[56,'Rate'],[57,'Wave'],[58,'Delay'],[59,'Fade']]],
+ ['LFO 2',[[60,'Rate'],[61,'Wave'],[62,'Delay'],[63,'Fade']]],
+ ['Reverb',[[86,'Size'],[87,'Decay'],[88,'Filter'],[89,'Mix']]]
+];
+const LFO1_TARGETS=new Set([56,57,58,59]);
+(function buildMod(){
+  const src=$('#src'),wrap=el('div','seg');wrap.setAttribute('role','radiogroup');wrap.setAttribute('aria-label','Modulation source');
+  const tabs=SRC.map((n,i)=>{const b=el('button',null,n);b.type='button';b.setAttribute('role','radio');b.setAttribute('aria-checked',String(i===0));b.addEventListener('click',()=>setSource(i,true));wrap.appendChild(b);return b;});
+  src.appendChild(wrap);
+  const mm=$('#mm');
+  for(const [g,items] of MOD){
+    mm.appendChild(el('div','mmg',g));
+    for(const [cc,l] of items){
+      const row=el('div','hrow');const nm=el('span','nm',l);nm.title='CC '+cc;
+      const valueEl=el('span','val','0');
+      const s=makeSlider({orient:'h',label:g+' '+l+' depth',title:SRC[0]+' to '+g+' '+l+' (CC '+cc+')',valueEl,onChange:v=>{modState[curSrc].set(cc,v);sendCC(cc,v);}});
+      modControls.set(cc,s);row.append(nm,s.root,valueEl);mm.appendChild(row);
+    }
+  }
+  window.__tabs=tabs;
+})();
+function setSource(i,send){
+  curSrc=i;
+  window.__tabs.forEach((b,j)=>b.setAttribute('aria-checked',String(i===j)));
+  for(const [cc,s] of modControls){
+    s.set(modState[i].get(cc)||0,false);
+    s.disable(i===0&&LFO1_TARGETS.has(cc));
+    s.root.setAttribute('aria-label',SRC[i]+' depth, CC '+cc);
+  }
+  if(send) sendCC(30,i);
+}
+
+/* ---------- incoming MIDI ---------- */
+let sx=null;
+function onMsg(e){
+  const d=e.data; if(!d||!d.length) return;
+  if(d[0]>=0xF8) return;
+  if(d[0]===0xF0){sx=[];}
+  if(sx){
+    for(let i=0;i<d.length;i++) sx.push(d[i]);
+    if(sx[sx.length-1]===0xF7){addSysex(Uint8Array.from(sx),'received');sx=null;}
+    return;
+  }
+  const type=d[0]&0xF0,ch=d[0]&0x0F;
+  if(!M.all&&ch!==M.ch) return;
+  if(type===0xB0){
+    log('in','CC '+d[1]+' = '+d[2]+' (ch '+(ch+1)+')');
+    applyCC(d[1],d[2]);
+  }else if(type===0xC0){ log('in','Program change '+d[1]+' (ch '+(ch+1)+')'); }
+}
+function applyCC(cc,v){
+  if(cc===30){ if(v<4) setSource(v,false); return; }
+  if(modControls.has(cc)){
+    modState[curSrc].set(cc,v);modControls.get(cc).set(v,false);return;
+  }
+  const c=controls.get(cc); if(c) c.set(v,false);
+}
+
+/* ---------- connect + ports ---------- */
+const selIn=$('#selIn'),selOut=$('#selOut'),selCh=$('#selCh');
+for(let i=1;i<=16;i++){const o=el('option',null,String(i));o.value=String(i-1);selCh.appendChild(o);}
+selCh.addEventListener('change',()=>{M.ch=+selCh.value;});
+$('#chAll').addEventListener('change',e=>{M.all=e.target.checked;});
+
+function fillSelect(sel,ports,keepId){
+  sel.textContent='';
+  const none=el('option',null,'None');none.value='';sel.appendChild(none);
+  for(const p of ports){const o=el('option',null,p.name||p.id);o.value=p.id;sel.appendChild(o);}
+  let pick=ports.some(p=>p.id===keepId)?keepId:'';
+  if(!pick){const n=ports.find(p=>/nymphes/i.test(p.name||''));if(n)pick=n.id;else if(ports.length===1)pick=ports[0].id;}
+  sel.value=pick;
+}
+function bindPorts(){
+  for(const i of M.access.inputs.values()) i.onmidimessage=null;
+  M.inp=M.access.inputs.get(selIn.value)||null;
+  M.out=M.access.outputs.get(selOut.value)||null;
+  if(M.inp) M.inp.onmidimessage=onMsg;
+  if(M.inp||M.out){
+    warnedOffline=false;
+    status('Connected. In: '+(M.inp?M.inp.name:'none')+'. Out: '+(M.out?M.out.name:'none')+(M.sysex?'.':'. Sysex is off, so the librarian cannot send or receive presets.'),'ok');
+  }else status('MIDI is ready but no Nymphes port is selected. Pick the input and output above.','bad');
+  renderLib();
+}
+function refreshPorts(){
+  fillSelect(selIn,[...M.access.inputs.values()],selIn.value);
+  fillSelect(selOut,[...M.access.outputs.values()],selOut.value);
+  selIn.disabled=selOut.disabled=false;
+  bindPorts();
+}
+selIn.addEventListener('change',bindPorts);selOut.addEventListener('change',bindPorts);
+
+$('#connect').addEventListener('click',async()=>{
+  if(!navigator.requestMIDIAccess){status('This browser has no Web MIDI. Use Chrome or Edge on desktop.','bad');return;}
+  try{
+    try{M.access=await navigator.requestMIDIAccess({sysex:true});M.sysex=true;}
+    catch(e1){M.access=await navigator.requestMIDIAccess();M.sysex=false;}
+  }catch(err){
+    status('MIDI access was blocked ('+(err&&err.name?err.name:'error')+'). If this page is embedded, open it in its own browser tab, or save the page as an .html file and open it locally. Also check the site permission for MIDI devices.','bad');
+    return;
+  }
+  M.access.onstatechange=refreshPorts;
+  refreshPorts();
+  $('#connect').textContent='Reconnect';
+});
+
+/* ---------- keys ---------- */
+const keysEl=$('#keys');let baseOct=3;const heldKeys=new Set();let vel=100;
+const velS=makeSlider({orient:'h',label:'Velocity',title:'Note velocity',valueEl:$('#velv'),initial:100,onChange:v=>{vel=v;}});
+$('#vel').appendChild(velS.root);vel=100;
+function noteOn(n){if(M.out)M.out.send([0x90|M.ch,n,vel]);log('out','Note on '+n+' vel '+vel);}
+function noteOff(n){if(M.out)M.out.send([0x80|M.ch,n,0]);}
+const octSeg=$('#oct');octSeg.setAttribute('role','group');
+const octLbl=el('button',null,'C'+baseOct);octLbl.type='button';octLbl.disabled=true;
+const octDn=el('button',null,'−');octDn.type='button';octDn.setAttribute('aria-label','Octave down');
+const octUp=el('button',null,'+');octUp.type='button';octUp.setAttribute('aria-label','Octave up');
+octSeg.append(octDn,octLbl,octUp);
+function setOct(n){baseOct=clamp(n,0,7);octLbl.textContent='C'+baseOct;buildKeys();}
+octDn.addEventListener('click',()=>setOct(baseOct-1));octUp.addEventListener('click',()=>setOct(baseOct+1));
+function buildKeys(){
+  keysEl.textContent='';
+  const start=12*(baseOct+1),count=25,blackSet=new Set([1,3,6,8,10]);
+  const whites=[];for(let i=0;i<count;i++)if(!blackSet.has(i%12))whites.push(i);
+  const w=100/whites.length;
+  const pointerNote=new Map();
+  function bind(k,n){
+    k.addEventListener('pointerdown',e=>{k.setPointerCapture(e.pointerId);k.classList.add('on');noteOn(n);e.preventDefault();e.stopPropagation();});
+    const off=()=>{if(k.classList.contains('on')){k.classList.remove('on');noteOff(n);}};
+    k.addEventListener('pointerup',off);k.addEventListener('pointercancel',off);k.addEventListener('lostpointercapture',off);
+    k.dataset.note=String(n);
+  }
+  whites.forEach(i=>{const k=el('div','key');bind(k,start+i);keysEl.appendChild(k);});
+  for(let i=0;i<count;i++){
+    if(!blackSet.has(i%12))continue;
+    const idx=whites.filter(x=>x<i).length;
+    const k=el('div','bkey');k.style.left=(idx*w)+'%';k.style.width=(w*0.6)+'%';bind(k,start+i);keysEl.appendChild(k);
+  }
+}
+buildKeys();
+const KMAP={a:0,w:1,s:2,e:3,d:4,f:5,t:6,g:7,y:8,h:9,u:10,j:11,k:12,o:13,l:14,p:15,';':16};
+function keyEl(n){return keysEl.querySelector('[data-note="'+n+'"]');}
+document.addEventListener('keydown',e=>{
+  if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
+  const t=e.target;if(t&&(t.tagName==='SELECT'||t.tagName==='INPUT'))return;
+  const k=e.key.toLowerCase();
+  if(k==='z'){setOct(baseOct-1);return;}
+  if(k==='x'){setOct(baseOct+1);return;}
+  if(k in KMAP){const n=12*(baseOct+1)+KMAP[k];if(heldKeys.has(k))return;heldKeys.add(k);noteOn(n);const ke=keyEl(n);if(ke)ke.classList.add('on');}
+});
+document.addEventListener('keyup',e=>{
+  const k=e.key.toLowerCase();
+  if(heldKeys.has(k)){heldKeys.delete(k);const n=12*(baseOct+1)+KMAP[k];noteOff(n);const ke=keyEl(n);if(ke)ke.classList.remove('on');}
+});
+$('#panic').addEventListener('click',()=>{
+  if(M.out){M.out.send([0xB0|M.ch,120,0]);M.out.send([0xB0|M.ch,123,0]);}
+  log('out','All sound off (CC 120) and all notes off (CC 123)');
+});
+
+/* ---------- librarian ---------- */
+const lib=[];const HDR=[0xF0,0x00,0x21,0x35,0x00,0x06];
+function decode(b){
+  if(b.length<10||HDR.some((x,i)=>b[i]!==x))return null;
+  const letters='ABCDEFG';
+  return {page:b[7],label:(b[7]===1?'Factory ':'User ')+(letters[b[8]-1]||'?')+b[9]};
+}
+function hex(b){return Array.from(b,x=>x.toString(16).padStart(2,'0')).join(' ').toUpperCase();}
+function addSysex(bytes,src){
+  const d=decode(bytes);
+  lib.push({bytes,src,label:d?d.label:'Unknown sysex',known:!!d});
+  log('in','Sysex '+bytes.length+' bytes'+(d?' ('+d.label+')':''));
+  renderLib();
+}
+function sendSx(bytes){
+  if(!M.out||!M.sysex){status('Connect MIDI with sysex enabled and choose the Nymphes output first.','bad');return false;}
+  M.out.send(bytes);log('out','Sysex '+bytes.length+' bytes');return true;
+}
+async function saveFile(name,data,mime){
+  if(dl){
+    try{await dl.save({filename:name,data});}
+    catch(e){if(e&&e.code!=='declined')status('Could not save '+name+': '+(e.message||e.code),'bad');}
+    return;
+  }
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:mime}));a.download=name;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+}
+function renderLib(){
+  const ul=$('#lib');ul.textContent='';
+  $('#sxNote').textContent=M.access&&!M.sysex?'Sysex permission was not granted, so sending and receiving presets is off. Reload and allow sysex when the browser asks.':
+    (dl?'Saving here uses .json, since this host cannot save .syx files. Open the page as a local .html file to save raw .syx.':'');
+  if(!lib.length){ul.appendChild(el('li',null,'No presets yet.'));return;}
+  lib.forEach((it,i)=>{
+    const li=el('li');
+    li.append(el('span','t',it.label),el('span','m',it.bytes.length+' bytes, '+it.src));
+    const load=el('button','btn ghost sm','Load, don\u2019t save');load.type='button';
+    load.addEventListener('click',()=>{const c=it.bytes.slice();if(it.known)c[6]=0;sendSx(c);});
+    const wr=el('button','btn ghost sm','Write to memory');wr.type='button';let armed=0;
+    wr.addEventListener('click',()=>{
+      if(!armed){armed=setTimeout(()=>{armed=0;wr.textContent='Write to memory';wr.classList.remove('armed');},3500);wr.textContent='Confirm overwrite';wr.classList.add('armed');return;}
+      clearTimeout(armed);armed=0;wr.textContent='Write to memory';wr.classList.remove('armed');
+      const c=it.bytes.slice();if(it.known)c[6]=1;sendSx(c);
+    });
+    if(!it.known){load.disabled=true;wr.disabled=true;load.title=wr.title='Header not recognised as a Nymphes preset';}
+    li.append(load,wr);
+    if(!dl){
+      const sv=el('button','btn ghost sm','Save .syx');sv.type='button';
+      sv.addEventListener('click',()=>saveFile((it.label.replace(/\s+/g,'-')||'preset')+'.syx',it.bytes,'application/octet-stream'));
+      li.appendChild(sv);
+    }
+    const rm=el('button','btn ghost sm','Remove');rm.type='button';
+    rm.addEventListener('click',()=>{lib.splice(i,1);renderLib();});
+    li.appendChild(rm);ul.appendChild(li);
+  });
+}
+$('#clearLib').addEventListener('click',()=>{lib.length=0;renderLib();});
+$('#saveLib').addEventListener('click',()=>{
+  if(!lib.length){status('Nothing to save yet.','bad');return;}
+  saveFile('nymphes-library.json',JSON.stringify({format:'nymphes-editor-library',version:1,items:lib.map(x=>({label:x.label,hex:hex(x.bytes)}))},null,1),'application/json');
+});
+$('#imp').addEventListener('change',async e=>{
+  for(const f of e.target.files){
+    try{
+      const buf=new Uint8Array(await f.arrayBuffer());
+      if(buf[0]===0xF0){
+        let s=0;for(let i=0;i<buf.length;i++)if(buf[i]===0xF7){addSysex(buf.slice(s,i+1),f.name);s=i+1;}
+      }else{
+        const j=JSON.parse(new TextDecoder().decode(buf));
+        for(const it of (j.items||[])){
+          const b=Uint8Array.from(String(it.hex).trim().split(/\s+/).map(x=>parseInt(x,16)));
+          if(b[0]===0xF0&&b[b.length-1]===0xF7)addSysex(b,f.name);
+        }
+      }
+    }catch(err){status('Could not read '+f.name+'. It should be a .syx file or a library saved from this page.','bad');}
+  }
+  e.target.value='';
+});
+$('#clearLog').addEventListener('click',()=>{logBox.textContent='';});
+
+/* ---------- optional host capability ---------- */
+if(window.claude&&typeof window.claude.use==='function'){
+  window.claude.use('downloads').then(d=>{if(d){dl=d;renderLib();}}).catch(()=>{});
+}
+
+setSource(0,false);
+renderLib();
+})();
+</script>
+</body>
+</html>
